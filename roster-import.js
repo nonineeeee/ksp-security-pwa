@@ -595,7 +595,6 @@ function validatePreviewRows(rows,year,month){
     seen.add(key);
     const n=(daily.get(row.date)||0)+1;
     daily.set(row.date,n);
-    if(n>(year>=2027?8:5))throw new Error(row.date+' 超過每日人數上限。');
   }
   return {maxDaily:Math.max(0,...daily.values())};
 }
@@ -639,7 +638,7 @@ async function previewFile(){
         勤務：${parsedRows.length} 筆<br>
         有排班人員：${people.size} 人<br>
         人員清單：${esc([...people].sort().join('、'))}<br>
-        單日最高出勤：${stats.maxDaily}／${year>=2027?8:5} 人<br>
+        單日最高出勤：${stats.maxDaily} 人（不設上限）<br>
         白班：${whites} 筆<br>
         晚班：${nights} 筆
       </div>`;

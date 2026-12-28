@@ -617,7 +617,7 @@ async function loadPdf(){
 
     status(
       'loadMessage',
-      `PDF 已載入（辨識程式 v1.14.18.6）：${file.name}。${period?'已依 PDF 標題設定 '+period.year+' 年 '+period.month+' 月。':''}請確認預覽方向與格線，再進行辨識。`,
+      `PDF 已載入（辨識程式 v1.14.18.7）：${file.name}。${period?'已依 PDF 標題設定 '+period.year+' 年 '+period.month+' 月。':''}請確認預覽方向與格線，再進行辨識。`,
       'ok'
     );
 
@@ -808,12 +808,9 @@ function renderSummary(){
   });
 
   const low=[];
-  const high=[];
-  const maxDaily=Number($('year').value)>=2027?8:5;
 
   dayCounts.forEach((n,i)=>{
     if(n<3)low.push(`${i+1}日(${n}人)`);
-    if(n>maxDaily)high.push(`${i+1}日(${n}人)`);
   });
 
   const whites=rows.filter(x=>x.shift==='白班').length;
@@ -824,6 +821,7 @@ function renderSummary(){
   let msg=
     `勤務 ${rows.length} 筆｜白班 ${whites}｜晚班 ${nights}｜待核對 ? ${unknown} 格`;
 
+  msg+=`\n單日最高出勤：${Math.max(0,...dayCounts)} 人（不設上限）`;
   const totalHours=rows.length*12;
   const differs=sourceContractHours!==null && sourceContractHours!==totalHours;
   msg+=`\n班表勤務時數：${totalHours} 小時（每班12小時）`;
@@ -840,14 +838,10 @@ function renderSummary(){
     msg+=`\n少於3人：${low.join('、')}`;
   }
 
-  if(high.length){
-    msg+=`\n超過${maxDaily}人：${high.join('、')}`;
-  }
-
   status(
     'summaryBox',
     msg,
-    high.length?'err':(low.length||lowConfidence||differs?'warn':'ok')
+    low.length||lowConfidence||differs?'warn':'ok'
   );
 }
 

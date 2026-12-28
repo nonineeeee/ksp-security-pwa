@@ -15,7 +15,7 @@
     <div class="logo">📄</div>
     <div>
       <h1>PDF 班表轉換</h1>
-      <p>6／8人 A／B 班表辨識｜fresh-v1.14.18.3</p>
+      <p>6／8人 A／B 班表辨識｜fresh-v1.14.18.5</p>
     </div>
   </header>
 
@@ -49,7 +49,7 @@
     <button id="loadPdfBtn" class="btn primary">載入 PDF</button>
 
     <div class="notice">
-      適用目前中南海保全「每月現場員工實際執勤時數表」同版型。<br>
+      適用115年度舊版及116年度維鷹特勤保全「現場員工實際執勤時數班表」。<br>
       系統只辨識勤務格中的 A／B／空白；姓名與人員編號可在下方校正。
     </div>
 
@@ -77,8 +77,9 @@
       <div><label for="gridY0">上邊界（%）</label><input id="gridY0" type="number" min="0" max="100" step="any"></div>
       <div><label for="gridY1">下邊界（%）</label><input id="gridY1" type="number" min="0" max="100" step="any"></div>
     </div>
+    <div class="pdf-action-grid"><button id="autoAlignBtn" class="btn primary" type="button">自動校準格線</button><button id="pickGridBtn" class="btn outline" type="button">點選兩角定位</button></div>
     <button id="resetGridBtn" class="btn outline" type="button">還原辨識框預設值</button>
-    <div class="notice">藍色格線須對齊 PDF 的日期欄及全部人員勤務列。8人初始範圍為舊版型等列高推算，請依實際 PDF 校正上、下、左、右邊界，確認最後一列完整納入。</div>
+    <div class="notice">藍色格線須對齊 PDF 的日期欄及全部人員勤務列。116年度預設已依實際8人班表校正。若自動校準失敗，請點選第一格左上角與最後一格右下角，再確認所有格線。</div>
     <div id="geometryMessage"></div>
     <div class="pdf-preview-wrap">
       <canvas id="pdfCanvas"></canvas>
@@ -122,8 +123,8 @@
     </div>
 
     <div class="notice">
-      點一下格子可依序切換：休 → A → B → 休。<br>
-      黃框代表辨識信心較低，建議對照上方 PDF。
+      優先讀取 PDF 文字；掃描文件依字形辨識。<br>
+      黃框「?」表示無法確定，點一下依序切換：休 → A → B → 休。所有 ? 均須確認，才能下載或匯入。
     </div>
 
     <div id="summaryBox"></div>
@@ -151,6 +152,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="./config.js"></script>
-<script src="./pdf-roster.js?v=20261228-14183"></script>
+<script src="./pdf-roster.js?v=20261228-14185"></script>
 </body>
 </html>

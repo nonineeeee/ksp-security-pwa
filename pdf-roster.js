@@ -15,6 +15,77 @@ let GRID={...BASE_GRID};
 // PDF text extraction and image recognition. All coordinates are in the
 // unmarked PDF canvas, never the blue overlay.
 let sourceText=[];
+// Keep whole text-run centers as well as individual glyphs. The dates and
+// name rows locate the table even when the page has different margins.
+let sourceSpans=[];
+function extractedSpans(content,viewport){
+  const result=[],v=viewport.transform;
+  for(const item of content.items||[]){
+    if(!item.str?.trim()||!item.transform)continue;
+    const [a,b,c,d,e,f]=item.transform;
+    const style=content.styles?.[item.fontName]||{};
+    const mid=((Number.isFinite(style.ascent)?style.ascent:.8)+(Number.isFinite(style.descent)?style.descent:-.2))/2;
+    const text=item.str.normalize('NFKC').trim();
+    const len=Math.hypot(a,b)||1,width=Number(item.width)||len*text.length*.55;
+    const at=(fraction,str)=>{
+      const x=e+a/len*width*fraction+c*mid,y=f+b/len*width*fraction+d*mid;
+      result.push({str,x:v[0]*x+v[2]*y+v[4],y:v[1]*x+v[3]*y+v[5]});
+    };
+    at(.5,text);
+    // PDF.js sometimes combines date labels into a single text run.
+    if(/^\d{1,2}(?:\s+\d{1,2})+$/.test(text)){
+      for(const m of text.matchAll(/\d{1,2}/g))at((m.index+m[0].length/2)/text.length,m[0]);
+    }
+  }
+  return result;
+}
+function boundariesFromCenters(centers){
+  return [centers[0]-(centers[1]-centers[0])/2,
+    ...centers.slice(1).map((c,i)=>(centers[i]+c)/2),
+    centers.at(-1)+(centers.at(-1)-centers.at(-2))/2];
+}
+function median(nums){const a=nums.slice().sort((x,y)=>x-y);return a[Math.floor(a.length/2)];}
+function textAnchorAxes(){
+  if(!sourceCanvas||!displayCanvas||!sourceSpans.length)return null;
+  const spans=sourceSpans.map(s=>({...s,...rotatePoint(s.x,s.y,sourceCanvas.width,sourceCanvas.height,rotation)}));
+  const width=displayCanvas.width,height=displayCanvas.height;
+  const numbers=spans.filter(s=>/^(?:[1-9]|[12]\d|3[01])$/.test(s.str));
+  const candidates=[];
+  // Match a genuinely consecutive date run, never infer from a lone number.
+  for(const first of numbers.filter(s=>s.str==='1')){
+    const row=numbers.filter(s=>Math.abs(s.y-first.y)<height*.007);
+    const second=row.filter(s=>s.str==='2'&&s.x>first.x).sort((a,b)=>a.x-b.x)[0];
+    if(!second)continue;
+    const step=second.x-first.x;
+    if(step<width*.009||step>width*.04)continue;
+    const centers=[first.x];
+    for(let day=2;day<=31;day++){
+      const target=first.x+(day-1)*step;
+      const choices=row.filter(s=>s.str===String(day)&&Math.abs(s.x-target)<step*.3).sort((a,b)=>Math.abs(a.x-target)-Math.abs(b.x-target));
+      if(!choices.length)break;
+      centers.push(choices[0].x);
+    }
+    if(centers.length<28||centers.length<daysInSelectedMonth())continue;
+    const dx=median(centers.slice(1).map((x,i)=>x-centers[i]));
+    if(centers.slice(1).some((x,i)=>Math.abs(x-centers[i]-dx)>dx*.22))continue;
+    const names=Array.from({length:GRID.rows},(_,i)=>$('pname'+i).value.normalize('NFKC').replace(/\s+/g,''));
+    const left=centers[0]-dx/2;
+    const matched=names.map(name=>spans.filter(s=>name&&s.str.replace(/\s+/g,'').includes(name)&&s.x<left&&s.y>first.y).sort((a,b)=>a.y-b.y));
+    if(matched.some(a=>a.length!==1))continue;
+    const ys=matched.map(a=>a[0].y);
+    const dy=median(ys.slice(1).map((y,i)=>y-ys[i]));
+    if(dy<height*.009||dy>height*.1||ys.slice(1).some((y,i)=>Math.abs(y-ys[i]-dy)>dy*.25))continue;
+    const xs=boundariesFromCenters(centers),yb=boundariesFromCenters(ys);
+    if(xs[0]<0||xs.at(-1)>width||yb[0]<0||yb.at(-1)>height||yb[0]<=first.y)continue;
+    candidates.push({xs,ys:yb,cols:centers.length,quality:centers.length});
+  }
+  if(!candidates.length)return null;
+  candidates.sort((a,b)=>b.quality-a.quality);
+  // Different plausible table locations are ambiguous.
+  if(candidates.length>1&&(Math.abs(candidates[0].xs[0]-candidates[1].xs[0])>width*.01||Math.abs(candidates[0].ys[0]-candidates[1].ys[0])>height*.01))return null;
+  return candidates[0];
+}
+
 let sourcePeriod=null;
 let sourceContractHours=null;
 let snappedAxes=null;
@@ -132,27 +203,36 @@ function scanAxis(image,expected,other,vertical){
   if(found.some((x,i)=>i&&((x-found[i-1])<step*.55||(x-found[i-1])>step*1.45)))return null;
   return found;
 }
-function autoAlignGrid(){
-  if(!displayCanvas||!validGrid(GRID))return false;
+function autoAlignGrid(preferText=true){
+  if(!displayCanvas)return false;
+  const anchor=preferText!==false?textAnchorAxes():null;
+  if(!anchor&&!validGrid(GRID)){status('geometryMessage','無法從文字定位，請先設定有效辨識框或點選兩角。','warn');return false;}
   const ctx=displayCanvas.getContext('2d',{willReadFrequently:true});
   const image=ctx.getImageData(0,0,displayCanvas.width,displayCanvas.height);
-  // Do not reuse prior snapped positions when recalibrating.
   invalidateResult('辨識框已重新檢查，請重新辨識。');
   snappedAxes=null;
-  const old=axisBounds();
+  const old=anchor||axisBounds();
   const xs=scanAxis(image,old.xs,old.ys,true);
   const ys=scanAxis(image,old.ys,old.xs,false);
   if(!xs||!ys){
+    // Text locations alone can offer a starting position, not a verified grid.
+    if(anchor){
+      GRID={...GRID,cols:anchor.cols,x0:old.xs[0]/image.width,x1:old.xs.at(-1)/image.width,y0:old.ys[0]/image.height,y1:old.ys.at(-1)/image.height};
+      $('columnCount').value=String(anchor.cols);
+      for(const [key,id] of Object.entries(boundFields))$(id).value=(GRID[key]*100).toFixed(6);
+      snappedAxes={xs:old.xs,ys:old.ys};
+    }
     paintPreview();
-    status('geometryMessage','未找到完整格線，請用「點選兩角」或百分比手動對齊；未強制移動辨識框。','warn');
+    status('geometryMessage',anchor?'已依日期與姓名找到勤務區，但無法完整核對實際格線，請查看預覽或點選兩角校正。':'未找到完整格線，請用「點選兩角」手動對齊。','warn');
     return false;
   }
   snappedAxes={xs,ys};
-  GRID={...GRID,x0:xs[0]/image.width,x1:xs.at(-1)/image.width,y0:ys[0]/image.height,y1:ys.at(-1)/image.height};
+  GRID={...GRID,cols:xs.length-1,x0:xs[0]/image.width,x1:xs.at(-1)/image.width,y0:ys[0]/image.height,y1:ys.at(-1)/image.height};
+  $('columnCount').value=String(GRID.cols);
   for(const [key,id] of Object.entries(boundFields))$(id).value=(GRID[key]*100).toFixed(6);
   invalidateResult('已依實際格線校準，請重新辨識。');
   paintPreview();
-  status('geometryMessage','已對齊全部橫向及直向格線。仍請核對第1日及最後一列。','ok');
+  status('geometryMessage',anchor?`已依 PDF 日期 1～${GRID.cols} 與全部 ${GRID.rows} 名姓名定位，再對齊實際格線。`:'已依預設或手動框對齊格線，請核對第1日及最後一列。','ok');
   return true;
 }
 function pointGrid(event){
@@ -167,7 +247,7 @@ function pointGrid(event){
   if(!validGrid(g)){status('geometryMessage','兩角距離太近，請重新點選。','warn');return;}
   for(const [key,id] of Object.entries(boundFields))$(id).value=(g[key]*100).toFixed(6);
   syncGeometry();
-  autoAlignGrid();
+  autoAlignGrid(false);
 }
 // Normalize a glyph by its ink bounding box. Blank, too much ink, and
 // implausible marks are kept separate from letters.
@@ -357,7 +437,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('year').addEventListener('change',selectYearLayout);
   $('month').addEventListener('change',()=>invalidateResult('月份已變更，請重新辨識。'));
   $('pdfFile').addEventListener('change',()=>{
-    sourceCanvas=null;displayCanvas=null;sourceText=[];sourcePeriod=null;sourceContractHours=null;snappedAxes=null;pickStart=null;
+    sourceCanvas=null;displayCanvas=null;sourceText=[];sourceSpans=[];sourcePeriod=null;sourceContractHours=null;snappedAxes=null;pickStart=null;
     invalidateResult();
     $('previewSection').classList.add('hidden');$('staffSection').classList.add('hidden');
   });
@@ -365,6 +445,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('columnCount').addEventListener('change',syncGeometry);
   $('resetGridBtn').addEventListener('click',resetGeometry);
   $('autoAlignBtn').addEventListener('click',autoAlignGrid);
+  $('zoomPdfBtn').addEventListener('click',()=>{const c=$('pdfCanvas');const zoom=c.style.minWidth!=='1100px';c.style.minWidth=zoom?'1100px':'';$('zoomPdfBtn').textContent=zoom?'縮回 PDF 預覽':'放大 PDF 預覽';});
   $('pickGridBtn').addEventListener('click',()=>{pickStart=true;status('geometryMessage','請點選第1日、第1名人員勤務格左上角。','info');});
   $('pdfCanvas').addEventListener('click',pointGrid);
   Object.values(boundFields).forEach(id=>$(id).addEventListener('input',syncGeometry));
@@ -518,10 +599,10 @@ async function loadPdf(){
       viewport
     }).promise;
 
-    let extracted=[],period=null,contractHours=null;
-    try{const content=await page.getTextContent();extracted=extractedTextItems(content,viewport);period=periodFromText(content);contractHours=contractHoursFromText(content);}catch(e){console.warn('PDF 文字層讀取失敗，改用影像辨識',e);}
+    let extracted=[],spans=[],period=null,contractHours=null;
+    try{const content=await page.getTextContent();extracted=extractedTextItems(content,viewport);spans=extractedSpans(content,viewport);period=periodFromText(content);contractHours=contractHoursFromText(content);}catch(e){console.warn('PDF 文字層讀取失敗，改用影像辨識',e);}
     if($('pdfFile').files?.[0]!==file)return;
-    sourceCanvas=c;sourceText=extracted;sourcePeriod=period;sourceContractHours=contractHours;snappedAxes=null;pickStart=null;
+    displayCanvas=null;sourceCanvas=c;sourceText=extracted;sourceSpans=spans;sourcePeriod=period;sourceContractHours=contractHours;snappedAxes=null;pickStart=null;
     if(period){$('year').value=String(period.year);$('month').value=String(period.month);selectYearLayout();}
 
     // 此類班表通常 PDF 頁面是直式、內容橫放；自動左轉90度。
@@ -536,7 +617,7 @@ async function loadPdf(){
 
     status(
       'loadMessage',
-      `PDF 已載入：${file.name}。${period?'已依 PDF 標題設定 '+period.year+' 年 '+period.month+' 月。':''}請確認預覽方向與格線，再進行辨識。`,
+      `PDF 已載入（辨識程式 v1.14.18.6）：${file.name}。${period?'已依 PDF 標題設定 '+period.year+' 年 '+period.month+' 月。':''}請確認預覽方向與格線，再進行辨識。`,
       'ok'
     );
 
@@ -554,7 +635,8 @@ function rotateBy(delta){
   rotation=(rotation+delta+360)%360;
   snappedAxes=null;pickStart=null;
   renderDisplay();
-  invalidateResult('方向已變更，請重新辨識。');
+  autoAlignGrid();
+  invalidateResult('方向已變更，請確認格線後重新辨識。');
 }
 
 function renderDisplay(){

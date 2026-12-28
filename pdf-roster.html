@@ -15,7 +15,7 @@
     <div class="logo">📄</div>
     <div>
       <h1>PDF 班表轉換</h1>
-      <p>6／8人 A／B 班表辨識｜fresh-v1.14.18.5</p>
+      <p>6／8人 A／B 班表辨識｜fresh-v1.14.18.6</p>
     </div>
   </header>
 
@@ -77,10 +77,11 @@
       <div><label for="gridY0">上邊界（%）</label><input id="gridY0" type="number" min="0" max="100" step="any"></div>
       <div><label for="gridY1">下邊界（%）</label><input id="gridY1" type="number" min="0" max="100" step="any"></div>
     </div>
-    <div class="pdf-action-grid"><button id="autoAlignBtn" class="btn primary" type="button">自動校準格線</button><button id="pickGridBtn" class="btn outline" type="button">點選兩角定位</button></div>
+    <div class="pdf-action-grid"><button id="autoAlignBtn" class="btn primary" type="button">依日期及姓名定位</button><button id="pickGridBtn" class="btn outline" type="button">點選兩角定位</button></div>
     <button id="resetGridBtn" class="btn outline" type="button">還原辨識框預設值</button>
-    <div class="notice">藍色格線須對齊 PDF 的日期欄及全部人員勤務列。116年度預設已依實際8人班表校正。若自動校準失敗，請點選第一格左上角與最後一格右下角，再確認所有格線。</div>
+    <div class="notice">藍色格線須對齊 PDF 的日期欄及全部人員勤務列。優先從 PDF 日期及姓名辨識實際勤務區，不再只靠固定百分比。若自動校準失敗，請點選第一格左上角與最後一格右下角，再確認所有格線。</div>
     <div id="geometryMessage"></div>
+    <button id="zoomPdfBtn" type="button" class="btn outline">放大 PDF 預覽</button>
     <div class="pdf-preview-wrap">
       <canvas id="pdfCanvas"></canvas>
     </div>
@@ -152,6 +153,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="./config.js"></script>
-<script src="./pdf-roster.js?v=20261228-14185"></script>
+<script src="./pdf-roster.js?v=20261228-14186"></script>
 </body>
 </html>

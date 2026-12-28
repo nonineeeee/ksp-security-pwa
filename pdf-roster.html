@@ -15,7 +15,7 @@
     <div class="logo">📄</div>
     <div>
       <h1>PDF 班表轉換</h1>
-      <p>同版型 A／B 班表辨識 → 核對 → 匯入</p>
+      <p>6／8人 A／B 班表辨識｜fresh-v1.14.18.3</p>
     </div>
   </header>
 
@@ -60,7 +60,7 @@
     <div class="section-head">
       <div>
         <div class="eyebrow">PDF 第1頁</div>
-        <h2>2. 確認方向</h2>
+        <h2>2. 確認方向及辨識範圍</h2>
       </div>
     </div>
 
@@ -69,6 +69,17 @@
       <button id="rotateRightBtn" class="btn outline pdf-tool-btn">↷ 右轉90°</button>
     </div>
 
+    <div class="form-two">
+      <div><label for="rowCount">班表人員列數</label><select id="rowCount"><option value="6">6人</option><option value="8">8人</option></select></div>
+      <div><label for="columnCount">PDF 日期欄數</label><select id="columnCount"><option value="31">31欄（固定版型）</option><option value="28">28欄</option><option value="29">29欄</option><option value="30">30欄</option></select></div>
+      <div><label for="gridX0">左邊界（%）</label><input id="gridX0" type="number" min="0" max="100" step="any"></div>
+      <div><label for="gridX1">右邊界（%）</label><input id="gridX1" type="number" min="0" max="100" step="any"></div>
+      <div><label for="gridY0">上邊界（%）</label><input id="gridY0" type="number" min="0" max="100" step="any"></div>
+      <div><label for="gridY1">下邊界（%）</label><input id="gridY1" type="number" min="0" max="100" step="any"></div>
+    </div>
+    <button id="resetGridBtn" class="btn outline" type="button">還原辨識框預設值</button>
+    <div class="notice">藍色格線須對齊 PDF 的日期欄及全部人員勤務列。8人初始範圍為舊版型等列高推算，請依實際 PDF 校正上、下、左、右邊界，確認最後一列完整納入。</div>
+    <div id="geometryMessage"></div>
     <div class="pdf-preview-wrap">
       <canvas id="pdfCanvas"></canvas>
     </div>
@@ -81,7 +92,7 @@
   <section id="staffSection" class="card hidden">
     <h2>3. 核對人員順序</h2>
     <div class="notice">
-      此既有 PDF 模板僅辨識6列。116年度8人班表請使用 Excel／CSV 匯入，避免漏掉人員。若 PDF 的人員順序不同，可直接修改。
+      115年度預設6人；116年度起預設8人。請依 PDF 實際列序核對人員編號及姓名，不會依預設班別自動填班。
     </div>
 
     <div class="staff-map">
@@ -93,6 +104,8 @@
       <div class="staff-map-row"><b>4</b><input id="pid3" value="S004"><input id="pname3" value="楊惠誠"></div>
       <div class="staff-map-row"><b>5</b><input id="pid4" value="S005"><input id="pname4" value="王秋結"></div>
       <div class="staff-map-row"><b>6</b><input id="pid5" value="S006"><input id="pname5" value="周文彬"></div>
+      <div id="staffRow6" class="staff-map-row"><b>7</b><input id="pid6" value="S007"><input id="pname6" value="蕭啟祥"></div>
+      <div id="staffRow7" class="staff-map-row"><b>8</b><input id="pid7" value="S008"><input id="pname7" value="杜偉堅"></div>
     </div>
 
     <button id="recognizeBtn" class="btn primary">自動辨識 A／B 班別</button>
@@ -124,6 +137,7 @@
       <span>匯入時取代此月份原有班表</span>
     </label>
 
+    <label class="checkline"><input id="reviewed" type="checkbox"><span>我已核對 PDF 年月、所有人員列、日期及勤務內容</span></label>
     <div class="pdf-action-grid">
       <button id="downloadCsvBtn" class="btn outline">下載轉換 CSV</button>
       <button id="importPdfBtn" class="btn primary">確認後直接匯入</button>
@@ -137,6 +151,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="./config.js"></script>
-<script src="./pdf-roster.js?v=20261228-14182"></script>
+<script src="./pdf-roster.js?v=20261228-14183"></script>
 </body>
 </html>

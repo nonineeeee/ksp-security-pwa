@@ -15,7 +15,7 @@
     <div class="logo">📥</div>
     <div>
       <h1>匯入班表</h1>
-      <p>與保全簽到共用 fresh-v1.14.15 API</p>
+      <p>勤務班表｜fresh-v1.14.18.3</p>
     </div>
   </header>
 
@@ -58,8 +58,12 @@
     <div class="notice">
       支援兩種格式：<br>
       ① 明細：日期／人員編號或姓名／班別。<br>
-      ② 月矩陣：人員編號或姓名＋1～31日，格內填 A、B、白班、晚班或休。
+      ② 月矩陣：人員編號或姓名＋1～31日，格內填 A、B、白班、晚班或休。<br>
+      116年度起支援8人（S001～S008），可提前匯入；新人依勤務日期生效。
     </div>
+
+    <a class="btn outline" href="./116年度_8人_班表匯入範本_矩陣.csv?v=14183" download>下載116年度8人矩陣範本</a>
+    <a class="btn outline" href="./116年度_8人_班表匯入範本_明細.csv?v=14183" download>下載116年度8人明細範本</a>
 
     <label class="checkline">
       <input id="replaceMonth" type="checkbox" checked>
@@ -118,7 +122,7 @@
   <section class="card">
     <h2>PDF 班表</h2>
     <div class="notice">
-      如果每月收到的是與中南海保全目前相同版型的 PDF，可先使用 PDF 轉換功能，自動辨識 A／B／休，再核對後匯入。
+      如果每月收到的是與中南海保全目前相同版型的 PDF，可先使用 PDF 轉換功能，選擇6人或8人並校正辨識框，自動辨識 A／B／休，再核對後匯入。
     </div>
     <a class="btn primary" href="./pdf-roster.html">📄 PDF 班表轉換</a>
   </section>
@@ -138,6 +142,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="./config.js"></script>
-<script src="./roster-import.js?v=20261014-holidayeditor1415"></script>
+<script src="./roster-import.js?v=20261228-14183"></script>
 </body>
 </html>

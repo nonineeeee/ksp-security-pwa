@@ -1,5 +1,7 @@
 
 let parsedRows=[];
+let previewKey="";
+let previewGeneration=0;
 let holidayLoaded=false;
 let holidayExisting=[];
 
@@ -19,6 +21,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('holidayCloseBtn').addEventListener('click',closeHolidayPanel);
   $('holidaySaveBtn').addEventListener('click',saveHolidays);
   $('holidayClearBtn').addEventListener('click',clearHolidayChecks);
+  $('file').addEventListener('change',clearPreview);
   $('year').addEventListener('change',handleMonthChange);
   $('month').addEventListener('change',handleMonthChange);
 
@@ -146,6 +149,7 @@ function selectedYearMonth(){
 
 
 function handleMonthChange(){
+  clearPreview();
   loadStatus();
 
   if(
@@ -567,10 +571,37 @@ async function loadStatus(){
   }
 }
 
-async function previewFile(){
+function clearPreview(){
+  previewGeneration++;
+  previewKey='';
   parsedRows=[];
   $('importBtn').classList.add('hidden');
   $('preview').innerHTML='';
+  status('message','');
+}
+function currentPreviewKey(){
+  return $('year').value+'|'+$('month').value;
+}
+function validatePreviewRows(rows,year,month){
+  const days=new Date(year,month,0).getDate();
+  if(!Number.isInteger(year)||year<2020||year>2100||!Number.isInteger(month)||month<1||month>12)throw new Error('請確認匯入年月。');
+  const daily=new Map(),seen=new Set();
+  for(const row of rows){
+    const [y,m,d]=row.date.split('/').map(Number);
+    if(y!==year||m!==month||d<1||d>days)throw new Error('班表日期與選擇月份不符或日期不存在：'+row.date);
+    if(year<2027&&['S007','S008'].includes(row.personId))throw new Error(row.personId+' 自2027/01/01起生效。');
+    const key=row.date+'|'+(row.personId||row.name);
+    if(seen.has(key))throw new Error('同一人同一天重複排班：'+key);
+    seen.add(key);
+    const n=(daily.get(row.date)||0)+1;
+    daily.set(row.date,n);
+    if(n>(year>=2027?8:5))throw new Error(row.date+' 超過每日人數上限。');
+  }
+  return {maxDaily:Math.max(0,...daily.values())};
+}
+async function previewFile(){
+  clearPreview();
+  const generation=previewGeneration;
 
   const file=$('file').files[0];
 
@@ -586,7 +617,11 @@ async function previewFile(){
 
   try{
     const source=await readFile(file);
-    parsedRows=parseRoster(source.rows,year,month);
+    if(generation!==previewGeneration||$('file').files[0]!==file)return;
+    const rows=parseRoster(source.rows,year,month);
+    const stats=validatePreviewRows(rows,year,month);
+    parsedRows=rows;
+    previewKey=currentPreviewKey();
 
     if(!parsedRows.length){
       throw new Error('沒有辨識到有效班次。');
@@ -599,18 +634,21 @@ async function previewFile(){
     $('preview').innerHTML=`
       <div class="status info">
         <strong>解析完成</strong><br>
+        年月：${year}年${month}月<br>
         格式：${esc(source.format)}<br>
         勤務：${parsedRows.length} 筆<br>
-        人員：${people.size} 人<br>
+        有排班人員：${people.size} 人<br>
+        人員清單：${esc([...people].sort().join('、'))}<br>
+        單日最高出勤：${stats.maxDaily}／${year>=2027?8:5} 人<br>
         白班：${whites} 筆<br>
         晚班：${nights} 筆
       </div>`;
 
     $('importBtn').classList.remove('hidden');
-    status('message','確認年月與筆數後即可匯入。','ok');
+    status('message','確認年月、人員清單及筆數後即可匯入。全月休假人員不計入出勤人數。','ok');
 
   }catch(e){
-    status('message',e.message,'err');
+    if(generation===previewGeneration){parsedRows=[];previewKey='';status('message',e.message,'err');}
   }
 }
 
@@ -785,15 +823,15 @@ function normalizeDate(v){
 }
 
 async function doImport(){
-  if(!parsedRows.length){
-    status('message','請先解析班表。','warn');
+  if(!parsedRows.length||previewKey!==currentPreviewKey()){
+    status('message','請先重新解析目前月份的班表。','warn');
     return;
   }
 
   const year=Number($('year').value);
   const month=Number($('month').value);
 
-  if(!confirm(`確定匯入 ${year}年${month}月，共 ${parsedRows.length} 筆勤務？`)){
+  if(!confirm(`確定匯入 ${year}年${month}月，共 ${parsedRows.length} 筆勤務？`+($('replaceMonth').checked?'\n將取代此月份原有班表。':'\n將附加至現有班表。'))){
     return;
   }
 

@@ -472,10 +472,11 @@ function renderSummary(){
 
   const low=[];
   const high=[];
+  const maxDaily=Number($('year').value)>=2027?8:5;
 
   dayCounts.forEach((n,i)=>{
     if(n<3)low.push(`${i+1}日(${n}人)`);
-    if(n>5)high.push(`${i+1}日(${n}人)`);
+    if(n>maxDaily)high.push(`${i+1}日(${n}人)`);
   });
 
   const whites=rows.filter(x=>x.shift==='白班').length;
@@ -490,7 +491,7 @@ function renderSummary(){
   }
 
   if(high.length){
-    msg+=`\n超過5人：${high.join('、')}`;
+    msg+=`\n超過${maxDaily}人：${high.join('、')}`;
   }
 
   status(

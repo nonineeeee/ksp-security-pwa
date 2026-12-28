@@ -310,6 +310,7 @@ document.querySelectorAll('.manual-qr-chip').forEach(btn=>{
   $('refreshRecordsBtn').addEventListener('click',loadTodayRecords);
 
   $('monthlyReportBtn').addEventListener('click',openMonthlyReport);
+  $('monthlyReportLoggedInBtn').addEventListener('click',openMonthlyReport);
   $('monthlyReportBackBtn').addEventListener('click',()=>showView(currentPerson?'mainView':'loginView'));
   $('generateClockReportBtn').addEventListener('click',()=>generateMonthlyReport('clock'));
   $('generatePatrolReportBtn').addEventListener('click',()=>generateMonthlyReport('patrol'));
@@ -3640,6 +3641,10 @@ async function cancelSubstitute(
 
 
 function openMonthlyReport(){
+  if(!currentPerson || !currentSessionToken){
+    status('loginMessage','請先登入，再生成勤務月報。','warn');
+    return;
+  }
   showView('monthlyReportView');
 
   const input=$('reportMonth');
@@ -3906,6 +3911,7 @@ function buildClockReportSheet(data){
   const aliases=reportAliasMap(data.records||[]);
   const clockRecords=(data.records||[]).filter(r=>r.action==='上班簽到' || r.action==='下班簽退');
   const people={};
+  (data.roster||[]).forEach(r=>{if(r.personId)people[r.personId]=r.name||r.personId;});
 
   clockRecords.forEach(r=>{
     if(r.personId)people[r.personId]=r.name||r.personId;
@@ -3917,15 +3923,15 @@ function buildClockReportSheet(data){
   const map={};
 
   clockRecords.forEach(r=>{
-    const key=`${r.date}|${r.personId}`;
+    const key=`${r.dutyDate||r.date}|${r.personId}`;
     if(!map[key])map[key]={in:[],out:[]};
     if(r.action==='上班簽到')map[key].in.push(r.time);
-    if(r.action==='下班簽退')map[key].out.push(r.time);
+    if(r.action==='下班簽退')map[key].out.push((r.dutyDate && r.dutyDate!==r.date?'次日 ':'')+r.time);
   });
 
   const aoa=[];
   aoa.push([`高雄軟體園區保全勤務－上下班簽到月報（民國${year-1911}年${month}月）`]);
-  aoa.push([`資料產生：${data.generatedAt||''}｜同一人同日所有上班／下班時間均保留。`]);
+  aoa.push([`資料產生：${data.generatedAt||''}｜依勤務日彙整；跨日簽退標示「次日」，原始紀錄日期不變。`]);
   aoa.push(['日期','星期',...ids.map(id=>`${id}\n${people[id]}`)]);
 
   for(let day=1;day<=days;day++){
@@ -4192,6 +4198,8 @@ async function generateMonthlyReport(type){
 
   try{
     const data=await apiCall('monthlyReportData',{
+      personId:currentPerson?.personId||'',
+      sessionToken:currentSessionToken,
       year:parts.year,
       month:parts.month
     });

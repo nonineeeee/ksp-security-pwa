@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=20261022-clock12hhint14181">
+  <link rel="stylesheet" href="./styles.css?v=20261228-staffdates14182">
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <title>高雄軟體園區保全勤務簽到系統</title>
@@ -21,7 +21,7 @@
     <div class="logo">🛡️</div>
     <div>
       <h1>高雄軟體園區<br>保全勤務定點簽到系統</h1>
-      <p>勤務巡查版｜fresh-v1.14.18.1</p>
+      <p>勤務巡查版｜fresh-v1.14.18.2</p>
     </div>
   </header>
 
@@ -57,7 +57,7 @@
 
       <button id="monthlyReportBtn" class="btn prelogin-report-link" type="button">
         📊 生成勤務月報表
-        <small>無需登入｜上下班簽到＋巡查點簽到 Excel</small>
+        <small>請先登入｜上下班簽到＋巡查點簽到 Excel</small>
       </button>
 
       <a class="btn gps-admin-link hidden" href="./checkpoint-gps.html">
@@ -168,6 +168,7 @@
         <span>🌧️</span><b>特殊巡查不強制</b><small>颱風／風雨／活動支援</small>
       </button>
 
+      <button id="monthlyReportLoggedInBtn" class="tile"><span>📊</span><b>生成勤務月報</b><small>Excel</small></button>
       <button id="clockOutBtn" class="tile wide checkout-tile">
         <span>🔴</span><b>下班簽退</b><small>GPS 簽退</small>
       </button>
@@ -633,6 +634,6 @@
 </div>
 
 <script src="./config.js"></script>
-<script src="./app.js?v=20261022-clock12hhint14181"></script>
+<script src="./app.js?v=20261228-staffdates14182"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 
-const CACHE_NAME='ksp-security-fresh-pwa-clock12h-hint-14181';
+const CACHE_NAME='ksp-security-fresh-pwa-staffdates-14182';
 
 const STATIC_ASSETS=[
   './manifest.json',

@@ -13,7 +13,7 @@
  */
 
 const KSP = {
-  VERSION: 'fresh-v1.14.16',
+  VERSION: 'fresh-v1.14.18.2',
   TZ: 'Asia/Taipei',
 
   SHEETS: {
@@ -290,6 +290,7 @@ let _KSP_REQ_CACHE = {
   rawRoster: null,
   substitutions: null,
   activeStaff: null,
+  staffRows: null,
   specialRows: null
 };
 
@@ -298,6 +299,7 @@ function resetRequestCache_() {
     rawRoster: null,
     substitutions: null,
     activeStaff: null,
+    staffRows: null,
     specialRows: null
   };
 }
@@ -816,8 +818,7 @@ function verifyDailySession_(
     );
 
   if (
-    !staff ||
-    staff.status !== '啟用'
+    !staffMayUseNow_(staff,new Date())
   ) {
     return {
       ok: false,
@@ -948,7 +949,7 @@ function login_(personId, password) {
     );
   }
 
-  if (staff.status !== '啟用') {
+  if (!staffMayUseNow_(staff,new Date())) {
     return fail_(
       '此帳號目前未啟用。'
     );
@@ -979,138 +980,72 @@ function login_(personId, password) {
   );
 }
 
-function getStaff_(personId) {
-  const sh =
-    sheet_(
-      KSP.SHEETS.STAFF
-    );
-
-  const lastRow =
-    sh.getLastRow();
-
-  if (lastRow < 2) {
-    return null;
-  }
-
-  const rows =
-    sh.getRange(
-      2,
-      1,
-      lastRow - 1,
-      6
-    ).getDisplayValues();
-
-  for (const r of rows) {
-    if (
-      normalizeId_(
-        r[0]
-      ) === personId
-    ) {
-      return {
-        personId:
-          normalizeId_(
-            r[0]
-          ),
-        name:
-          String(
-            r[1] || ''
-          ).trim(),
-        phone:
-          String(
-            r[2] || ''
-          ).trim(),
-        defaultShift:
-          String(
-            r[3] || ''
-          ).trim(),
-        password:
-          String(
-            r[4] || ''
-          ),
-        status:
-          String(
-            r[5] || ''
-          ).trim()
-      };
-    }
-  }
-
-  return null;
+// G/H are optional. Date bounds are inclusive; F=停用 always overrides dates.
+function staffDateKey_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return formatDate_(value);
+  const m=String(value == null ? '' : value).trim().match(/^(\d{2,4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (!m) return '';
+  let y=Number(m[1]); if(y<1911)y+=1911;
+  const mo=Number(m[2]), d=Number(m[3]);
+  const test=new Date(Date.UTC(y,mo-1,d));
+  if(test.getUTCFullYear()!==y || test.getUTCMonth()+1!==mo || test.getUTCDate()!==d)return '';
+  return String(y).padStart(4,'0')+'/'+String(mo).padStart(2,'0')+'/'+String(d).padStart(2,'0');
 }
 
+function staffDatesAllow_(staff, date) {
+  if(!staff)return false;
+  const day=staffDateKey_(date);
+  const lo=staff.startDate, hi=staff.endDate;
+  return !!day && !staff.invalidDates && (!lo || day>=lo) && (!hi || day<=hi);
+}
+
+function staffEligibleOn_(staff, date) {
+  return !!staff && staff.status==='啟用' && staffDatesAllow_(staff,date);
+}
+
+function staffRows_() {
+  if (_KSP_REQ_CACHE.staffRows) return _KSP_REQ_CACHE.staffRows;
+  const sh=sheet_(KSP.SHEETS.STAFF);
+  const count=sh.getLastRow()-1;
+  if(count<=0)return (_KSP_REQ_CACHE.staffRows=[]);
+  const width=Math.min(8,sh.getMaxColumns());
+  const range=sh.getRange(2,1,count,width);
+  const rows=range.getDisplayValues(), raw=range.getValues();
+  return (_KSP_REQ_CACHE.staffRows=rows.map((r,i)=>{
+    const a=raw[i][6], b=raw[i][7];
+    const startDate=staffDateKey_(a), endDate=staffDateKey_(b);
+    const nonempty=v=>v!=null && String(v).trim()!=='';
+    return {personId:normalizeId_(r[0]),name:String(r[1]||'').trim(),
+      phone:String(r[2]||'').trim(),defaultShift:String(r[3]||'').trim(),
+      password:String(r[4]||''),status:String(r[5]||'').trim(),
+      startDate,endDate,invalidDates:(nonempty(a)&&!startDate)||(nonempty(b)&&!endDate)||
+        (!!startDate&&!!endDate&&startDate>endDate)};
+  }).filter(x=>x.personId));
+}
+
+function getStaff_(personId) {
+  return staffRows_().find(x=>x.personId===normalizeId_(personId))||null;
+}
 
 function staffMaps_() {
-  const sh =
-    sheet_(
-      KSP.SHEETS.STAFF
-    );
-
-  const lastRow =
-    sh.getLastRow();
-
-  const rows =
-    lastRow >= 2
-      ? sh.getRange(
-          2,
-          1,
-          lastRow - 1,
-          6
-        ).getDisplayValues()
-      : [];
-
-  const byId = {};
-  const byName = {};
-
-  rows.forEach(
-    r => {
-      const id =
-        normalizeId_(
-          r[0]
-        );
-
-      const name =
-        String(
-          r[1] || ''
-        ).trim();
-
-      const status =
-        String(
-          r[5] || ''
-        ).trim();
-
-      if (
-        !id ||
-        !name ||
-        status !== '啟用'
-      ) {
-        return;
-      }
-
-      const item = {
-        personId: id,
-        name: name
-      };
-
-      byId[id] =
-        item;
-
-      if (!byName[name]) {
-        byName[name] = [];
-      }
-
-      byName[name]
-        .push(
-          item
-        );
-    }
-  );
-
-  return {
-    byId: byId,
-    byName: byName
-  };
+  const byId={}, byName={};
+  // Future enabled staff can be selected, but each imported duty is checked below.
+  staffRows_().filter(x=>x.name && x.status==='啟用').forEach(x=>{
+    byId[x.personId]=x;
+    (byName[x.name]||(byName[x.name]=[])).push(x);
+  });
+  return {byId,byName};
 }
 
+// An inclusive termination date permits finishing a night shift started on that day.
+function staffMayUseNow_(staff, now) {
+  if(!staff || staff.status!=='啟用')return false;
+  if(staffEligibleOn_(staff,now))return true;
+  const duty=findDutyForNow_(staff.personId,now);
+  if(!duty || !duty.crossDay || !staffEligibleOn_(staff,duty.dutyDate))return false;
+  const win=dutyWindow_(duty);
+  return now>=win.start && now<=win.end;
+}
 
 /* =========================================================
  * 4. 唯一排班來源：匯入排班表
@@ -1178,61 +1113,10 @@ function ensureSubstitutionSheet_(
 }
 
 
-function getActiveStaffList_() {
-  if (
-    _KSP_REQ_CACHE.activeStaff !==
-    null
-  ) {
-    return _KSP_REQ_CACHE.activeStaff;
-  }
-
-  const sh =
-    sheet_(
-      KSP.SHEETS.STAFF
-    );
-
-  const lastRow =
-    sh.getLastRow();
-
-  if (lastRow < 2) {
-    _KSP_REQ_CACHE.activeStaff = [];
-    return [];
-  }
-
-  _KSP_REQ_CACHE.activeStaff =
-    sh.getRange(
-      2,
-      1,
-      lastRow - 1,
-      6
-    ).getDisplayValues()
-    .map(
-      r => ({
-        personId:
-          normalizeId_(
-            r[0]
-          ),
-        name:
-          String(
-            r[1] || ''
-          ).trim(),
-        defaultShift:
-          String(
-            r[3] || ''
-          ).trim(),
-        status:
-          String(
-            r[5] || ''
-          ).trim()
-      })
-    )
-    .filter(
-      x =>
-        x.personId &&
-        x.status === '啟用'
-    );
-
-  return _KSP_REQ_CACHE.activeStaff;
+function getActiveStaffList_(date) {
+  return staffRows_().filter(x=>staffEligibleOn_(x,date||new Date())).map(x=>({
+    personId:x.personId,name:x.name,defaultShift:x.defaultShift,status:x.status
+  }));
 }
 
 function substituteOptions_(
@@ -1318,7 +1202,7 @@ function substituteOptions_(
         }
       ),
     staff:
-      getActiveStaffList_(),
+      getActiveStaffList_(dutyDate),
     activeSubstitutions:
       active.map(
         s => ({
@@ -1428,9 +1312,7 @@ function substituteSet_(
     );
 
   if (
-    !substituteStaff ||
-    substituteStaff.status !==
-      '啟用'
+    !staffEligibleOn_(substituteStaff,dutyDate)
   ) {
     return fail_(
       '代班人員資料無效或未啟用。'
@@ -1841,10 +1723,8 @@ function findDutyForNow_(
   personId,
   now
 ) {
-  const duties =
-    getPersonRoster_(
-      personId
-    );
+  const staff=getStaff_(personId);
+  const duties=getPersonRoster_(personId).filter(d=>staffEligibleOn_(staff,d.dutyDate));
 
   if (!duties.length) {
     return null;
@@ -2535,11 +2415,12 @@ function findDutyClockAction_(
         r[1]
       );
 
-    if (
-      allowedDates.includes(
-        rowDate
-      )
-    ) {
+    if (allowedDates.includes(rowDate)) {
+      if(action==='下班簽退' && duty.crossDay){
+        const when=dateTimeFromText_(rowDate,timeText_(r[2]));
+        const win=dutyWindow_(duty);
+        if(!when || when<win.start || when>win.end)continue;
+      }
       return {
         recordId:
           String(
@@ -2632,8 +2513,7 @@ function clockAction_(
     );
 
   if (
-    !staff ||
-    staff.status !== '啟用'
+    !staffMayUseNow_(staff,new Date())
   ) {
     return fail_(
       '人員資料無效。'
@@ -2896,8 +2776,7 @@ function patrol_(p) {
     );
 
   if (
-    !staff ||
-    staff.status !== '啟用'
+    !staffMayUseNow_(staff,new Date())
   ) {
     return fail_(
       '人員資料無效。'
@@ -3092,9 +2971,7 @@ function patrolBackfill_(
     );
 
   if (
-    !staff ||
-    staff.status !==
-      '啟用'
+    !staffMayUseNow_(staff,new Date())
   ) {
     return fail_(
       '人員資料無效。'
@@ -4314,8 +4191,7 @@ function incident_(p) {
     );
 
   if (
-    !staff ||
-    staff.status !== '啟用'
+    !staffMayUseNow_(staff,new Date())
   ) {
     return fail_(
       '人員資料無效。'
@@ -4894,6 +4770,14 @@ function monthlyReportData_(p) {
     return fail_('月報表年月不正確。');
   }
 
+  // 歷史排班按勤務日判斷；現行停用狀態不抹除歷史，原始紀錄亦不過濾。
+  const allDuties=getEffectiveRosterDuties_();
+  const prefix=year+'/'+String(month).padStart(2,'0')+'/';
+  const reportRoster=allDuties.filter(d=>{
+    const staff=getStaff_(d.personId);
+    return d.dutyDate.startsWith(prefix) && (!staff || staffDatesAllow_(staff,d.dutyDate));
+  }).map(d=>({dutyDate:d.dutyDate,personId:d.personId,name:d.name,shift:d.shift}));
+  const nightByIdDate=new Map(getRawRosterDuties_().concat(allDuties).filter(d=>d.crossDay).map(d=>[d.personId+'|'+nextDutyDateText_(d.dutyDate),d]));
   const logs = [];
   const logSh = sheet_(KSP.SHEETS.LOG);
   const lastRow = logSh.getLastRow();
@@ -4915,7 +4799,19 @@ function monthlyReportData_(p) {
       // 讓所選月份最後一天的晚班可完整呈現到次日06:00。
       let include = actualYear === year && actualMonth === month;
 
-      if (!include) {
+      const actionText=String(r[5]||'').trim();
+      let reportDutyDate=dateText;
+      if(actionText==='下班簽退'){
+        const candidate=nightByIdDate.get(normalizeId_(r[3])+'|'+dateText);
+        const when=dateTimeFromText_(dateText,timeText);
+        if(candidate && when){
+          const win=dutyWindow_(candidate);
+          if(when>=win.start && when<=win.end)reportDutyDate=candidate.dutyDate;
+        }
+        include=reportDutyDate.startsWith(prefix);
+      }
+
+      if (!include && actionText!=='下班簽退') {
         const next = new Date(year, month, 1);
         const nextDateText = formatDate_(next);
         const action = String(r[5] || '').trim();
@@ -4935,6 +4831,7 @@ function monthlyReportData_(p) {
       logs.push({
         recordId: String(r[0] || '').trim(),
         date: dateText,
+        dutyDate: reportDutyDate,
         time: timeText,
         personId: normalizeId_(r[3]),
         name: String(r[4] || '').trim(),
@@ -5014,6 +4911,7 @@ function monthlyReportData_(p) {
     year: year,
     month: month,
     records: logs,
+    roster: reportRoster,
     holidays: holidays,
     specialExempt: specialExempt,
     generatedAt: formatDateTime_(new Date()),
@@ -5145,10 +5043,10 @@ function importRoster_(p) {
         return;
       }
 
-      const dateText =
-        formatDate_(
-          d
-        );
+      const dateText = formatDate_(d);
+      if(!staffEligibleOn_(staff.byId[personId],dateText)){
+        throw new Error('人員尚未生效、已終止或日期格式錯誤：'+personId+' '+dateText);
+      }
 
       const key =
         dateText +
@@ -5173,15 +5071,10 @@ function importRoster_(p) {
           dateText
         ] || 0) + 1;
 
-      if (
-        dayCounts[
-          dateText
-        ] > 5
-      ) {
-        throw new Error(
-          dateText +
-          ' 超過每日最多 5 人。'
-        );
+      // 115年度維持既有5人上限；116年度起擴至8人總編制。
+      const maxDaily=dateText<'2027/01/01'?5:8;
+      if(dayCounts[dateText]>maxDaily){
+        throw new Error(dateText+' 超過每日最多 '+maxDaily+' 人。');
       }
 
       normalized.push([
@@ -6474,8 +6367,7 @@ function verifySpecialExemptPerson_(
     );
 
   if (
-    !staff ||
-    staff.status !== '啟用'
+    !staffMayUseNow_(staff,new Date())
   ) {
     return {
       ok: false,
